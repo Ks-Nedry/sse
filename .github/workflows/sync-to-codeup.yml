@@ -1,0 +1,42 @@
+name: Sync to Aliyun Codeup
+
+on:
+  push:
+    branches:
+      - '**'        # 监听所有分支的推送
+    tags:
+      - '**'        # 监听所有 Tag 的推送
+  workflow_dispatch: # 支持在 GitHub 页面上手动点击按钮立即同步一次
+
+jobs:
+  push-to-codeup:
+    runs-on: ubuntu-latest
+    steps:
+      # 1. 检出 GitHub 仓库的完整历史代码
+      - name: Checkout GitHub Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # 必须拉取全部 commit 历史，否则无法镜像推送
+
+      # 2. 配置 SSH 信任并推送到 Codeup
+      - name: Mirror to Codeup
+        env:
+          CODEUP_SSH_KEY: ${{ secrets.CODEUP_SSH_KEY }}
+        run: |
+          # 1. 配置私钥环境
+          mkdir -p ~/.ssh
+          echo "$CODEUP_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          
+          # 2. 自动添加 Codeup 域名指纹，防止出现 Host key 确认卡死
+          ssh-keyscan -t ed25519,rsa codeup.aliyun.com >> ~/.ssh/known_hosts
+
+          # 3. ⚠️【必须修改】替换为你的 Codeup 仓库 SSH 地址！
+          CODEUP_REPO="git@codeup.aliyun.com:beike-tech/Ks-Nedry/sse.git"
+
+          echo "开始推送分支与标签到 Codeup: $CODEUP_REPO ..."
+          
+          # 镜像推送所有本地分支和标签到 Codeup
+          git push --prune "$CODEUP_REPO" "+refs/remotes/origin/*:refs/heads/*" --tags
+          
+          echo "同步完成！"
